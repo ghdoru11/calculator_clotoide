@@ -1,8 +1,9 @@
-"""Interfață Streamlit pentru motorul analitic de clotoide v2.0.
-Aliniată la Seminar S6 (Diaconu, Dicu & Răcănel) și planșele de trasare 1:200.
+"""Interfață Streamlit pentru motorul analitic de clotoide v2.1.
+Aliniată la  S6 (Diaconu, Dicu & Răcănel) și planșele de trasare 1:200.
 """
 from __future__ import annotations
 
+import base64
 import csv
 import io
 import json
@@ -23,24 +24,35 @@ def dataframe(rows: list[dict]) -> None:
     st.dataframe(rows, use_container_width=True, hide_index=True)
 
 
+def render_svg_in_streamlit(svg_markup: str) -> None:
+    """Randeaza SVG-ul prin data URI base64 (imun la filtrarea HTML/DOMPurify din Streamlit)."""
+    b64 = base64.b64encode(svg_markup.encode("utf-8")).decode("ascii")
+    st.markdown(
+        f'<div style="width:100%;overflow-x:auto;background:#ffffff;padding:6px;border-radius:4px;">'
+        f'<img src="data:image/svg+xml;base64,{b64}" alt="Detaliu grafic de trasare" '
+        f'style="display:block;width:100%;max-width:1120px;height:auto;margin:0 auto;"/></div>',
+        unsafe_allow_html=True,
+    )
+
+
 def as_rows(values: dict) -> list[dict]:
     etichete = {
-        "delta_g": "αc — unghi total la centru (g)",
-        "delta_total_g": "αc — unghi total la centru (g)",
-        "U_g": "U — unghi la vârf (g)",
-        "delta_arc_central_g": "α′c — unghiul arcului intermediar (g)",
-        "C_arc_central_m": "C′ — lungimea arcului intermediar (m)",
-        "p_m": "Δ — strămutarea cercului (m)",
-        "delta_m": "Δ — strămutarea cercului (m)",
-        "k_m": "x′₀ (k) — abscisa centrului cercului (m)",
-        "T_total_m": "T (OiV) — tangenta totală (m)",
-        "B_total_m": "B — bisectoarea totală (m)",
-        "delta1": "δ₁ — strămutare, clotoidă de bază",
+        "delta_g": "αc - unghi total la centru (g)",
+        "delta_total_g": "αc - unghi total la centru (g)",
+        "U_g": "U - unghi la vârf (g)",
+        "delta_arc_central_g": "α′c - unghiul arcului intermediar (g)",
+        "C_arc_central_m": "C′ - lungimea arcului intermediar (m)",
+        "p_m": "Δ - strămutarea cercului (m)",
+        "delta_m": "Δ - strămutarea cercului (m)",
+        "k_m": "x′₀ (k) - abscisa centrului cercului (m)",
+        "T_total_m": "T (OiV) - tangenta totală (m)",
+        "B_total_m": "B - bisectoarea totală (m)",
+        "delta1": "δ₁ - strămutare, clotoidă de bază",
     }
 
     def fmt(value: Any) -> str:
         if value is None:
-            return "—"
+            return "-"
         if isinstance(value, bool):
             return "Da" if value else "Nu"
         if isinstance(value, float):
@@ -103,7 +115,7 @@ def as_archive(
 
 st.set_page_config(page_title="Calculator curbe rutiere", page_icon="📐", layout="wide")
 st.title("Calculator curbe rutiere")
-st.caption("Motor analitic v2.0 · Conform Seminar S6 (Diaconu, Dicu & Răcănel) · Unghiuri în grade centezimale (g) · Lungimi în metri")
+st.caption("Motor analitic v2.1 · Conform  S6 (Diaconu, Dicu & Răcănel) · Unghiuri în grade centezimale (g) · Lungimi în metri")
 
 mode = st.radio(
     "Tipul racordării",
@@ -116,18 +128,28 @@ mode = st.radio(
     horizontal=True,
 )
 
-col_opt1, col_opt2, col_opt3 = st.columns([2, 1.5, 1.5])
+col_opt1, col_opt2, col_opt3 = st.columns([2.2, 2.0, 1.5])
 with col_opt1:
     mod_puncte = st.radio(
         "Determinarea picheților",
-        ["Automat — Anexa I (școală)", "Automat — Analitic continuu", "Manual"],
+        ["Automat - Anexa I ", "Automat - Analitic continuu", "Manual"],
         horizontal=True,
     )
 with col_opt2:
-    if mode != "Clotoidă simplă":
+    if mode.startswith("CLC"):
         tip_unghi = st.radio(
             "Unghi introdus",
-            ["αc — unghi la centru (g)", "U — unghi la vârf (g)"],
+            [
+                "αc - unghi total la centru (g)",
+                "α′c - unghiul arcului intermediar (g)",
+                "U - unghi la vârf (g)",
+            ],
+            horizontal=True,
+        )
+    elif mode != "Clotoidă simplă":
+        tip_unghi = st.radio(
+            "Unghi introdus",
+            ["αc - unghi la centru (g)", "U - unghi la vârf (g)"],
             horizontal=True,
         )
     else:
@@ -137,6 +159,14 @@ with col_opt3:
         jumatate_arc = st.checkbox("Jumătate de arc (până la B, conform S6)", value=True)
     else:
         jumatate_arc = True
+    if mode != "Arc de cerc" and mod_puncte.startswith("Automat - Anexa I"):
+        aliniaza_hi = st.checkbox(
+            "Aliniază capătul Hi la linia Anexei I",
+            value=False,
+            help="Rotunjește superior t₀ la multiplu de 0.005 (reproduce tabelele manuale din carte, ex. Curba 2 cu α₀ = 30.7503g).",
+        )
+    else:
+        aliniaza_hi = False
 
 with st.form("parameters"):
     c1, c2, c3 = st.columns(3)
@@ -160,6 +190,14 @@ with st.form("parameters"):
                     min_value=0.001,
                     max_value=199.999,
                     value=default_U,
+                    format="%.4f",
+                )
+            elif tip_unghi and tip_unghi.startswith("α′c"):
+                unghi_val = st.number_input(
+                    "Unghiul arcului intermediar α′c (g)",
+                    min_value=0.001,
+                    max_value=399.999,
+                    value=49.2220,
                     format="%.4f",
                 )
             else:
@@ -193,22 +231,18 @@ if submit:
         tables: dict[str, list[dict]] = {}
         meta_by_table: dict[str, dict[str, Any]] = {}
 
-        if unghi_val is not None:
+        cl_mod = "anexa1" if mod_puncte.startswith("Automat - Anexa I") else "analitic"
+        mod_arc = "jumatate" if jumatate_arc else "complet"
+
+        if mode == "Arc de cerc":
+            assert unghi_val is not None
             if tip_unghi and tip_unghi.startswith("U"):
                 U_g: float | None = float(unghi_val)
                 delta = engine.delta_din_U(U_g)
             else:
                 delta = float(unghi_val)
                 U_g = (200.0 - delta) if delta < 200.0 else None
-        else:
-            delta = None
-            U_g = None
 
-        cl_mod = "anexa1" if mod_puncte.startswith("Automat — Anexa I") else "analitic"
-        mod_arc = "jumatate" if jumatate_arc else "complet"
-
-        if mode == "Arc de cerc":
-            assert delta is not None
             rad = engine.gon_to_rad(delta)
             C_total = R * rad
             summary = {
@@ -239,66 +273,110 @@ if submit:
                 ("αc (rad) =", rad, 5),
             ])
             meta_by_table["arc_cerc"] = {
-                "heading": "Curbă — Arc de cerc",
+                "heading": "Curbă - Arc de cerc",
                 "C_total_m": C_total,
                 "side_items": side_items,
             }
 
         elif mode == "CLC (Clotoidă – Arc – Clotoidă)":
-            assert L is not None and delta is not None
+            assert L is not None and unghi_val is not None
             pozitii = (
-                engine.pozitii_automate_clotoida(R, L, mod=cl_mod)
+                engine.pozitii_automate_clotoida(R, L, mod=cl_mod, aliniaza_hi=aliniaza_hi)
                 if n_cl_manual is None
                 else None
             )
             n_cl = (len(pozitii) - 1) if pozitii is not None else n_cl_manual
             assert n_cl is not None
-            main = engine.caz1_clc_simetrica(delta, R, L, n=n_cl)
-            C_central = float(main["C_arc_central_m"])
+            cl_points = engine.tabel_trasare(R, L, n_cl, distante_m=pozitii)
+            hi_pt = cl_points[-1]
+            alfa0_eff = hi_pt.alfa_g
+
+            if tip_unghi and tip_unghi.startswith("U"):
+                U_g = float(unghi_val)
+                delta = engine.delta_din_U(U_g)
+            elif tip_unghi and tip_unghi.startswith("α′c"):
+                delta = float(unghi_val) + 2.0 * alfa0_eff
+                U_g = (200.0 - delta) if delta < 200.0 else None
+            else:
+                delta = float(unghi_val)
+                U_g = (200.0 - delta) if delta < 200.0 else None
+
+            delta_arc_g = delta - 2.0 * alfa0_eff
+            if delta_arc_g <= 0.0:
+                raise ValueError(
+                    f"Cele două clotoide consumă 2·α₀ = {2.0 * alfa0_eff:.4f}g ≥ αc ({delta:.4f}g). "
+                    "Introduceți αc > 2·α₀ (sau selectați 'α′c - unghiul arcului intermediar')."
+                )
+
+            C_central = math.pi * R * delta_arc_g / 200.0
             n_half_arc = engine.numar_intervale_arc(R, C_central)
             n_arc = (
                 n_arc_manual
                 if n_arc_manual is not None
                 else (n_half_arc if mod_arc == "jumatate" else 2 * n_half_arc)
             )
+
             summary = engine.elemente_anexe(R_m=R, L_m=L, delta_g=delta)
-            summary["geometrie_CLC"] = {k: v for k, v in main.items() if k != "tabel_clotoida"}
-            tables["clotoida_intrare"] = [
-                asdict(p) for p in engine.tabel_trasare(R, L, n_cl, distante_m=pozitii)
-            ]
+            a0_rad = engine.gon_to_rad(alfa0_eff)
+            k_eff = hi_pt.x_m - R * math.sin(a0_rad)
+            p_eff = hi_pt.y_m - R * (1.0 - math.cos(a0_rad))
+            geom_std = delta < 200.0
+            d_half = engine.gon_to_rad(delta / 2.0)
+            summary["geometrie_CLC"] = {
+                "R_m": R,
+                "L_clotoida_m": L,
+                "A_m": engine.modul_clotoida(R, L),
+                "alfa0_g": alfa0_eff,
+                "delta_total_g": delta,
+                "U_g": U_g,
+                "delta_arc_central_g": delta_arc_g,
+                "C_arc_central_m": C_central,
+                "lungime_totala_m": 2.0 * L + C_central,
+                "k_m": k_eff,
+                "p_m": p_eff,
+                "T_total_m": (k_eff + (R + p_eff) * math.tan(d_half)) if geom_std else None,
+                "B_total_m": ((R + p_eff) / math.cos(d_half) - R) if geom_std else None,
+                "geometrie_varf_standard": geom_std,
+            }
+            tables["clotoida_intrare"] = [asdict(p) for p in cl_points]
             tables["arc_central_Oi_0_0"] = [
                 asdict(p)
                 for p in engine.tabel_arc_central_clc(
-                    R, L, delta, n_arc, mod_arc=mod_arc, eticheta_capat="Hi"
+                    R, L, delta, n_arc, mod_arc=mod_arc, eticheta_capat="Hi", hi_point=hi_pt
                 )
             ]
-            alfa0_g = float(main["alfa0_g"])
             meta_by_table["clotoida_intrare"] = {
-                "heading": "Curbă — Clotoidă",
+                "heading": "Curbă - Clotoidă",
                 "capat_label": "Hi",
                 "origine_label": "Oi",
             }
             meta_by_table["arc_central_Oi_0_0"] = {
-                "heading": "Curbă — Arc de cerc intermediar",
+                "heading": "Curbă - Arc de cerc intermediar",
                 "capat_label": "Hi",
                 "origine_label": "Oi",
                 "side_items": [
-                    ("α₀ (g c cc) =", alfa0_g, 4),
-                    ("α′c (g) =", float(main["delta_arc_central_g"]), 4),
+                    ("α₀ (g c cc) =", alfa0_eff, 4),
+                    ("α′c (g) =", delta_arc_g, 4),
+                    ("αc total (g) =", delta, 4),
                     ("n =", n_arc, 0),
                     ("R (m) =", R, 2),
-                    ("α₀ (rad) =", engine.gon_to_rad(alfa0_g), 6),
+                    ("α₀ (rad) =", a0_rad, 5),
                     ("C′ total (m) =", C_central, 2),
                 ],
             }
 
         elif mode == "CC (Clotoidă – Clotoidă)":
-            assert delta is not None
-            U_cc = 200.0 - delta
+            assert unghi_val is not None
+            if tip_unghi and tip_unghi.startswith("U"):
+                U_cc = float(unghi_val)
+                delta = engine.delta_din_U(U_cc)
+            else:
+                delta = float(unghi_val)
+                U_cc = 200.0 - delta
             cc_res = engine.caz2_ll_simetrica(U_cc, R)
             L_calc = float(cc_res["L_fiecare_m"])
             pozitii = (
-                engine.pozitii_automate_clotoida(R, L_calc, mod=cl_mod)
+                engine.pozitii_automate_clotoida(R, L_calc, mod=cl_mod, aliniaza_hi=aliniaza_hi)
                 if n_cl_manual is None
                 else None
             )
@@ -310,7 +388,7 @@ if submit:
                 asdict(p) for p in engine.tabel_trasare(R, L_calc, n_cl, distante_m=pozitii)
             ]
             meta_by_table["clotoida"] = {
-                "heading": "Curbă — Clotoidă (Racordare CC simetrică)",
+                "heading": "Curbă - Clotoidă (Racordare CC simetrică)",
                 "capat_label": "H",
                 "origine_label": "Oi",
                 "side_items": [
@@ -327,7 +405,7 @@ if submit:
             assert L is not None
             summary = engine.elemente_anexe(R_m=R, L_m=L)
             pozitii = (
-                engine.pozitii_automate_clotoida(R, L, mod=cl_mod)
+                engine.pozitii_automate_clotoida(R, L, mod=cl_mod, aliniaza_hi=aliniaza_hi)
                 if n_cl_manual is None
                 else None
             )
@@ -338,7 +416,7 @@ if submit:
             ]
             real = summary["clotoida_reala"]
             meta_by_table["clotoida"] = {
-                "heading": "Curbă — Clotoidă",
+                "heading": "Curbă - Clotoidă",
                 "capat_label": "Hi",
                 "origine_label": "Oi",
                 "side_items": [
@@ -382,7 +460,7 @@ if result is not None:
     xlsx_bytes = result["xlsx"]
 
     st.subheader("Detaliu grafic de trasare")
-    st.markdown(svg_markup, unsafe_allow_html=True)
+    render_svg_in_streamlit(svg_markup)
 
     st.subheader("Tabele de trasare")
     for name, rows in tables.items():
@@ -396,7 +474,7 @@ if result is not None:
     d1, d2, d3 = st.columns(3)
     with d1:
         st.download_button(
-            "Descarcă Excel (.xlsx) — format planșă",
+            "Descarcă Excel (.xlsx) - format planșă",
             data=xlsx_bytes,
             file_name="tabele_trasare.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -431,7 +509,7 @@ if result is not None:
                 dataframe(as_rows(summary["geometrie_CC"]))
         with st.expander("Clotoida reală", expanded=True):
             dataframe(as_rows(summary["clotoida_reala"]))
-        with st.expander("Anexa I — clotoida de bază (A = 1)", expanded=False):
+        with st.expander("Anexa I - clotoida de bază (A = 1)", expanded=False):
             dataframe(as_rows(summary["clotoida_baza_A_1"]))
-        with st.expander("Anexa II — rapoarte independente de A", expanded=False):
+        with st.expander("Anexa II - rapoarte independente de A", expanded=False):
             dataframe(as_rows(summary["rapoarte_anexa_II"]))

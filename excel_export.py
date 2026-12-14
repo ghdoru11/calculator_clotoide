@@ -1,4 +1,4 @@
-"""Export Excel (.xlsx) cross-platform folosind openpyxl, in formatul plansei/Seminar S6."""
+"""Export Excel (.xlsx) cross-platform folosind openpyxl, in formatul plansei/ S6."""
 from __future__ import annotations
 
 import io
@@ -58,7 +58,7 @@ def _write_cell(
         if math.isinf(value):
             cell.value = "∞" if value > 0 else "-∞"
         elif math.isnan(value):
-            cell.value = "—"
+            cell.value = "-"
         else:
             cell.value = value
             if num_format:
@@ -95,7 +95,7 @@ def _write_clothoid_table(
     start_row: int,
     points: list[dict],
     *,
-    title: str = "Curbă — Clotoidă",
+    title: str = "Curbă - Clotoidă",
     capat_label: str = "Hi",
     origine_label: str = "Oi",
 ) -> int:
@@ -162,7 +162,7 @@ def _write_clc_arc_table(
     start_row: int,
     points: list[dict],
     *,
-    title: str = "Curbă — Arc de cerc intermediar",
+    title: str = "Curbă - Arc de cerc intermediar",
     capat_label: str = "Hi",
     origine_label: str = "Oi",
     side_items: Sequence[tuple[str, Any, int]] | None = None,
@@ -232,7 +232,7 @@ def _write_simple_arc_table(
     points: list[dict],
     *,
     C_total_m: float | None = None,
-    title: str = "Curbă — Arc de cerc",
+    title: str = "Curbă - Arc de cerc",
     side_items: Sequence[tuple[str, Any, int]] | None = None,
 ) -> int:
     ws.merge_cells(start_row=start_row, start_column=1, end_row=start_row, end_column=6)
@@ -307,7 +307,7 @@ def _write_summary_sheet(ws, summary: dict[str, Any]) -> None:
             elif isinstance(v, float):
                 _write_cell(ws, r, 2, v, font=FONT_CELL, align=ALIGN_RIGHT, num_format="0.000000")
             else:
-                _write_cell(ws, r, 2, "—" if v is None else v, font=FONT_CELL, align=ALIGN_RIGHT)
+                _write_cell(ws, r, 2, "-" if v is None else v, font=FONT_CELL, align=ALIGN_RIGHT)
             ws.row_dimensions[r].height = 18
             r += 1
 
@@ -315,8 +315,8 @@ def _write_summary_sheet(ws, summary: dict[str, Any]) -> None:
         ("geometrie_CLC", "Geometrie racordare CLC"),
         ("geometrie_CC", "Geometrie racordare CC (Clotoidă – Clotoidă)"),
         ("clotoida_reala", "Clotoida reală"),
-        ("clotoida_baza_A_1", "Anexa I — Clotoida de bază (A = 1)"),
-        ("rapoarte_anexa_II", "Anexa II — Rapoarte independente de A"),
+        ("clotoida_baza_A_1", "Anexa I - Clotoida de bază (A = 1)"),
+        ("rapoarte_anexa_II", "Anexa II - Rapoarte independente de A"),
     ]
     has_nested = any(k in summary and isinstance(summary[k], dict) for k, _ in nested_keys)
     if not has_nested:
@@ -349,7 +349,7 @@ def build_excel_bytes(
         m = meta_by_table.get("clotoida_intrare", {})
         row = _write_clothoid_table(
             ws, row, tables["clotoida_intrare"],
-            title=m.get("heading", "Curbă — Clotoidă"),
+            title=m.get("heading", "Curbă - Clotoidă"),
             capat_label=m.get("capat_label", "Hi"),
             origine_label=m.get("origine_label", "Oi"),
         )
@@ -358,7 +358,7 @@ def build_excel_bytes(
             ma = meta_by_table.get("arc_central_Oi_0_0", {})
             row = _write_clc_arc_table(
                 ws, row, tables["arc_central_Oi_0_0"],
-                title=ma.get("heading", "Curbă — Arc de cerc intermediar"),
+                title=ma.get("heading", "Curbă - Arc de cerc intermediar"),
                 capat_label=ma.get("capat_label", "Hi"),
                 origine_label=ma.get("origine_label", "Oi"),
                 side_items=ma.get("side_items"),
@@ -372,7 +372,7 @@ def build_excel_bytes(
         row = _write_simple_arc_table(
             ws, row, tables["arc_cerc"],
             C_total_m=m.get("C_total_m"),
-            title=m.get("heading", "Curbă — Arc de cerc"),
+            title=m.get("heading", "Curbă - Arc de cerc"),
             side_items=m.get("side_items"),
         )
         for idx, w in enumerate([10, 14, 12, 12, 12, 16, 4, 20, 14], start=1):
@@ -382,7 +382,7 @@ def build_excel_bytes(
         m = meta_by_table.get("clotoida", {})
         row = _write_clothoid_table(
             ws, row, tables["clotoida"],
-            title=m.get("heading", "Curbă — Clotoidă"),
+            title=m.get("heading", "Curbă - Clotoidă"),
             capat_label=m.get("capat_label", "Hi"),
             origine_label=m.get("origine_label", "Oi"),
         )

@@ -3,7 +3,7 @@
 """
 clotoida_engine_unificat_v1.4.py
 
-Versiunea 1.4 — extinde Anexa I si Anexa II; pastreaza comanda 'abac' pentru a calcula analitic elementele
+Versiunea 1.4 - extinde Anexa I si Anexa II; pastreaza comanda 'abac' pentru a calcula analitic elementele
 clotoidei de baza (Anexele 1/2), ale clotoidei reale si ale CLC simetrice.
 
 Motor unic pentru calculul analitic al clotoidei si pentru cazurile de
@@ -321,21 +321,23 @@ def tabel_trasare(
         distante = [float(v) for v in distante_m]
         if not distante:
             raise ValueError("distante_m nu poate fi o lista vida.")
+        s_cap = max(L_m, max(distante))
         for value in distante:
-            if value < -TOL or value > L_m + TOL:
-                raise ValueError(f"Distanta {value} nu apartine intervalului [0, L].")
-        distante = sorted(set(max(0.0, min(L_m, v)) for v in distante))
+            if value < -TOL:
+                raise ValueError(f"Distanta {value} nu poate fi negativa.")
+        distante = sorted(set(max(0.0, v) for v in distante))
         if abs(distante[0]) > TOL:
             distante.insert(0, 0.0)
-        if abs(distante[-1] - L_m) > TOL:
-            distante.append(L_m)
+        if abs(distante[-1] - s_cap) > TOL:
+            distante.append(s_cap)
 
     A_m = modul_clotoida(R_m, L_m)
+    s_end = distante[-1]
     puncte: list[PunctClotoida] = []
     for i, s_m in enumerate(distante):
         if abs(s_m) <= TOL:
             name = "O"
-        elif abs(s_m - L_m) <= TOL:
+        elif abs(s_m - s_end) <= TOL:
             name = "S"
         else:
             name = str(i)
@@ -347,7 +349,7 @@ ANEXA1_DT = 0.005
 
 
 def numar_intervale_arc(R_m: float, C_m: float) -> int:
-    """Numarul de intervale pe jumatatea arcului de cerc conform Seminar S6 (2.28):
+    """Numarul de intervale pe jumatatea arcului de cerc conform  S6 (2.28):
     n = [5*C / R] + 1 = [(C/2) / (R/10)] + 1.
     """
     R_m = _positive("R_m", R_m)
@@ -360,13 +362,17 @@ def pozitii_automate_clotoida(
     L_m: float,
     mod: str = "anexa1",
     dt: float = ANEXA1_DT,
+    *,
+    aliniaza_hi: bool = False,
 ) -> list[float]:
-    """Determina pozitiile s [m] ale pichetilor pe clotoida (ordine crescatoare 0..L).
+    """Determina pozitiile s [m] ale pichetilor pe clotoida (ordine crescatoare 0..s_Hi).
 
-    Porneste din capatul Hi (s=L) spre Oi (s=0) cu pas maxim rho/10:
-      - mod='anexa1' (metoda Seminar S6 / Diaconu, Dicu & Racanel):
-        s1_urm = s1 - rho1/10, apoi se alege valoarea imediat mai mare s1 din grila
-        Anexei I (t = k * 0.005, s1 = t * sqrt(2)), pana cand s1_urm <= 0.
+    Porneste din capatul Hi spre Oi (s=0) cu pas maxim rho/10:
+      - mod='anexa1' (metoda  S6 / Diaconu, Dicu & Racanel):
+        s1_urm = round(s1, 4) - round(rho1, 4)/10, apoi se alege valoarea imediat mai mare
+        din grila Anexei I (t = k * 0.005, s1 = t * sqrt(2)), pana cand s1_urm <= 0.
+        Daca aliniaza_hi=True, si capatul Hi este rotunjit superior la linia Anexei I
+        (reproduce tabelele manuale de scoala, ex. Curba 2: t=0.695 -> alpha0=30.7503g).
       - mod='analitic':
         pas continuu s_urm = s - (R*L)/(10*s), fara aliniere la grila Anexei I.
     """
@@ -391,23 +397,31 @@ def pozitii_automate_clotoida(
         return list(reversed(pozitii))
 
     A_m = modul_clotoida(R_m, L_m)
-    s1_start = L_m / A_m
     sqrt2 = math.sqrt(2.0)
-    pozitii = [L_m]
-    s1 = s1_start
+    if aliniaza_hi:
+        t_exact = math.sqrt(L_m / (2.0 * R_m))
+        t0 = math.ceil((t_exact - 1e-12) / dt) * dt
+        s1 = t0 * sqrt2
+        s_start = A_m * s1
+    else:
+        s1 = L_m / A_m
+        s_start = L_m
+
+    pozitii = [s_start]
     while True:
         rho1 = 1.0 / s1
-        s1_raw = s1 - rho1 / 10.0
+        s1_raw = round(s1, 4) - round(rho1, 4) / 10.0
         if s1_raw <= 1e-12:
             pozitii.append(0.0)
             break
-        t_raw = s1_raw / sqrt2
-        k = math.ceil((t_raw - 1e-12) / dt)
+        k = max(1, int(math.floor((s1_raw / sqrt2) / dt)))
+        while round(k * dt * sqrt2, 4) < s1_raw - 1e-12:
+            k += 1
         s1_next = k * dt * sqrt2
         if s1_next >= s1 - 1e-12:
             pozitii.append(0.0)
             break
-        pozitii.append(min(L_m, A_m * s1_next))
+        pozitii.append(A_m * s1_next)
         s1 = s1_next
         if len(pozitii) > 2000:
             raise ValueError("Rezulta peste 2000 de puncte de trasare. Folositi modul Manual.")
@@ -616,11 +630,13 @@ def tabel_arc_central_clc(
     sens: str = "stanga",
     mod_arc: str = "jumatate",
     eticheta_capat: str = "Hi",
+    *,
+    hi_point: PunctClotoida | None = None,
 ) -> list[PunctArcCerc]:
     """
     Tabelul arcului circular intermediar pentru racordarea CLC.
 
-    mod_arc='jumatate' (conform Seminar S6):
+    mod_arc='jumatate' (conform  S6):
       Hi (sau Si) -> B; beta_max = alpha'_c / 2, phi'_max = alpha'_c / 4.
     mod_arc='complet':
       Hi (sau Si) -> He (sau Se); beta_max = alpha'_c, phi'_max = alpha'_c / 2.
@@ -633,15 +649,24 @@ def tabel_arc_central_clc(
     if mod_arc not in {"jumatate", "complet"}:
         raise ValueError("mod_arc trebuie sa fie 'jumatate' sau 'complet'.")
 
-    cl = rezultat_clotoida(R_m, L_m)
-    delta_arc_g = delta_total_g - 2.0 * cl.alfa0_g
+    if hi_point is not None:
+        alfa0_g = hi_point.alfa_g
+        x0_base = hi_point.x_m
+        y0_base = hi_point.y_m
+    else:
+        cl = rezultat_clotoida(R_m, L_m)
+        alfa0_g = cl.alfa0_g
+        x0_base = cl.x0_m
+        y0_base = cl.y0_m
+
+    delta_arc_g = delta_total_g - 2.0 * alfa0_g
     if delta_arc_g <= 0:
         raise ValueError("Nu ramane arc central; folositi cazul clotoida-clotoida.")
 
     semn = _sens_semn(sens)
-    alfa0_rad = semn * gon_to_rad(cl.alfa0_g)
-    x0 = cl.x0_m
-    y0 = semn * cl.y0_m
+    alfa0_rad = semn * gon_to_rad(alfa0_g)
+    x0 = x0_base
+    y0 = semn * y0_base
     beta_max_g = delta_arc_g / 2.0 if mod_arc == "jumatate" else delta_arc_g
     capat_iesire = (eticheta_capat[:-1] + "e") if eticheta_capat.endswith("i") else (eticheta_capat + "e")
 
@@ -1510,12 +1535,12 @@ def selftest() -> dict[str, Any]:
     assert len(opt)==1 and abs(opt[0].valoare_m-10)<1e-12
     tests.append({"test": "criteriu optic revizie 2026-11-16", "ok": True})
 
-    # Seminar S6 §5.2: R=100, A=72.83 => L=53.0444; grila Anexa I (dt=0.005)
+    #  S6 §5.2: R=100, A=72.83 => L=53.0444; grila Anexa I (dt=0.005)
     poz_s6 = pozitii_automate_clotoida(100.0, 53.0444, mod="anexa1")
     A_s6 = math.sqrt(100.0 * 53.0444)
     s1_s6 = [round(s / A_s6, 4) for s in reversed(poz_s6)]
     assert s1_s6 == [0.7283, 0.594, 0.4313, 0.2051, 0.0], f"S6 s1 mismatch: {s1_s6}"
-    tests.append({"test": "Seminar S6 pasare Anexa I (t=k*0.005)", "ok": True})
+    tests.append({"test": " S6 pasare Anexa I (t=k*0.005)", "ok": True})
 
     # Curba 3 (Arc simplu): R=185, alpha_c=35.1242g => n=3 pe jumatate arc (Ti -> B)
     C3 = PI * 185.0 * 35.1242 / 200.0
@@ -1856,7 +1881,7 @@ def construieste_caz_excel(
             },
             {
                 "kind": "clothoid",
-                "title": "CLOTOIDĂ DE IEȘIRE — SIMETRICĂ",
+                "title": "CLOTOIDĂ DE IEȘIRE - SIMETRICĂ",
                 "rows": _rows_tabel_excel(puncte_cl, ordine="desc", sufix="e"),
             },
         ]
@@ -1884,7 +1909,7 @@ def construieste_caz_excel(
             },
             {
                 "kind": "clothoid",
-                "title": "CLOTOIDĂ DE IEȘIRE — SIMETRICĂ",
+                "title": "CLOTOIDĂ DE IEȘIRE - SIMETRICĂ",
                 "rows": _rows_tabel_excel(puncte_cl, ordine="desc", sufix="e"),
             },
         ]
@@ -2086,11 +2111,11 @@ def elemente_anexe(
 
 def afiseaza_elemente_anexe(rez: dict[str, Any]) -> None:
     """Rezumat in notatia originala a anexelor, fara tabele de trasare."""
-    print("ELEMENTE ANEXA I / ANEXA II — ION RACANEL (CALCUL ANALITIC)")
+    print("ELEMENTE ANEXA I / ANEXA II - ION RACANEL (CALCUL ANALITIC)")
     print("Intrare:", rez["metoda_intrare"])
     for caption, key in (
-        ("Anexa I — clotoida de baza A=1", "clotoida_baza_A_1"),
-        ("Anexa II — rapoarte independente de A", "rapoarte_anexa_II"),
+        ("Anexa I - clotoida de baza A=1", "clotoida_baza_A_1"),
+        ("Anexa II - rapoarte independente de A", "rapoarte_anexa_II"),
         ("Clotoida reala", "clotoida_reala"),
         ("Racordare CLC simetrica", "racordare_CLC_simetrica"),
     ):
@@ -2100,7 +2125,7 @@ def afiseaza_elemente_anexe(rez: dict[str, Any]) -> None:
         print(caption + ":")
         for k, v in block.items():
             if v is None:
-                display = "— (necompletat in anexa / neaplicabil)"
+                display = "- (necompletat in anexa / neaplicabil)"
             elif isinstance(v, bool):
                 display = str(v)
             elif isinstance(v, (int, float)):
@@ -2110,7 +2135,7 @@ def afiseaza_elemente_anexe(rez: dict[str, Any]) -> None:
             print(f"  {k:31s} = {display}")
     print("NOTA: verificare selectiva cu randuri din Anexele I si II scanate;")
     print("nu este o transcriere integrala a tabelelor tiparite.")
-    print("n1/b1 si rapoartele lor sunt marcate — pentru t>1.200, ca in anexe.")
+    print("n1/b1 si rapoartele lor sunt marcate - pentru t>1.200, ca in anexe.")
 
 
 def build_parser() -> argparse.ArgumentParser:

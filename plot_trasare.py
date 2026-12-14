@@ -109,7 +109,7 @@ def render_trasare_svg(
     is_clothoid_only = "clotoida" in tables
 
     origin_tag = "Ti" if is_arc_only else origine_label
-    subtitle = "Detaliu de trasare — reprezentare izometrică (X / Y la aceeași scară)"
+    subtitle = "Detaliu de trasare - reprezentare izometrică (X / Y la aceeași scară)"
 
     R_m = 0.0
     delta_g: float | None = None
@@ -120,6 +120,7 @@ def render_trasare_svg(
     y0_m: float | None = None
     r0_m: float | None = None
     phi0_g: float | None = None
+    gamma0_g: float | None = None
     k_m: float | None = None
     p_m: float | None = None
     b_m: float | None = None
@@ -150,7 +151,7 @@ def render_trasare_svg(
         if T_total_m is not None:
             dim_entries.append((T_total_m, f"TiV = {_fmt(T_total_m, 2)}", None, None, True))
         if title is None:
-            title = f"Detaliu de trasare — Arc de cerc (R = {_fmt(R_m, 2)} m, αc = {_fmt(delta_g, 4)}g)"
+            title = f"Detaliu de trasare - Arc de cerc (R = {_fmt(R_m, 2)} m, αc = {_fmt(delta_g, 4)}g)"
 
     elif is_clc:
         geom = summary["geometrie_CLC"]
@@ -164,6 +165,7 @@ def render_trasare_svg(
         y0_m = float(real["y0_m"])
         r0_m = float(real["r0_m"])
         phi0_g = float(real["phi0_g"])
+        gamma0_g = float(real["gamma0_g"])
         k_m = float(real["k_m"])
         p_m = float(real["p_m"])
         b_m = real.get("b_m")
@@ -171,7 +173,25 @@ def render_trasare_svg(
         if geom.get("T_total_m") is not None and delta_g < 185.0:
             T_total_m = float(geom["T_total_m"])
 
-        clothoid_curve = _sample_clothoid(R_m, L_m, steps=80)
+        hi_row = max(tables["clotoida_intrare"], key=lambda p: float(p["s_m"]))
+        s_hi_actual = float(hi_row["s_m"])
+        alfa0_g = float(hi_row["alfa_g"])
+        x0_m = float(hi_row["x_m"])
+        y0_m = float(hi_row["y_m"])
+        r0_m = float(hi_row["r_m"])
+        phi0_g = float(hi_row["phi_g"])
+        gamma0_g = float(hi_row["gamma_g"])
+        a0_r_tmp = engine.gon_to_rad(alfa0_g)
+        k_m = x0_m - R_m * math.sin(a0_r_tmp)
+        p_m = y0_m - R_m * (1.0 - math.cos(a0_r_tmp))
+        b_m = (y0_m / math.cos(a0_r_tmp)) if math.cos(a0_r_tmp) > 0.1 else None
+        n_m = (x0_m + y0_m * math.tan(a0_r_tmp)) if math.cos(a0_r_tmp) > 0.1 else None
+        A_actual = engine.modul_clotoida(R_m, L_m)
+        clothoid_curve = [
+            (engine.punct_clotoida(s_hi_actual * i / 80, A_actual).x_m,
+             engine.punct_clotoida(s_hi_actual * i / 80, A_actual).y_m)
+            for i in range(81)
+        ]
         arc_rows = tables["arc_central_Oi_0_0"]
         beta_max_g = max(float(p["beta_g"]) for p in arc_rows)
         arc_curve = _sample_arc_clc(R_m, x0_m, y0_m, alfa0_g, beta_max_g, steps=90)
@@ -206,7 +226,7 @@ def render_trasare_svg(
             dim_entries.append((T_total_m, f"{origine_label}V = {_fmt(T_total_m, 2)}", None, None, True))
         if title is None:
             title = (
-                f"Detaliu de trasare — CLC "
+                f"Detaliu de trasare - CLC "
                 f"(R = {_fmt(R_m, 2)} m, L = {_fmt(L_m, 2)} m, αc = {_fmt(delta_g, 4)}g)"
             )
 
@@ -219,6 +239,7 @@ def render_trasare_svg(
         y0_m = float(real["y0_m"])
         r0_m = float(real["r0_m"])
         phi0_g = float(real["phi0_g"])
+        gamma0_g = float(real["gamma0_g"])
         k_m = float(real["k_m"])
         p_m = float(real["p_m"])
         b_m = real.get("b_m")
@@ -251,11 +272,11 @@ def render_trasare_svg(
         if title is None:
             if geom_cc is not None:
                 title = (
-                    f"Detaliu de trasare — Clotoidă–Clotoidă (CC) "
+                    f"Detaliu de trasare - Clotoidă–Clotoidă (CC) "
                     f"(R = {_fmt(R_m, 2)} m, L = {_fmt(L_m, 2)} m, U = {_fmt(geom_cc['U_g'], 4)}g)"
                 )
             else:
-                title = f"Detaliu de trasare — Clotoidă (R = {_fmt(R_m, 2)} m, L = {_fmt(L_m, 2)} m)"
+                title = f"Detaliu de trasare - Clotoidă (R = {_fmt(R_m, 2)} m, L = {_fmt(L_m, 2)} m)"
 
     all_curve_pts = clothoid_curve + arc_curve
     wx_curve_max = max((p[0] for p in all_curve_pts), default=10.0)
@@ -416,7 +437,18 @@ def render_trasare_svg(
 
         if b_m is not None and n_m is not None and n_m <= wx_max * 1.15:
             nx_px = tx(n_m)
-            out.append(f'<line x1="{x0_px:.2f}" y1="{y0_px:.2f}" x2="{nx_px:.2f}" y2="{oy_px:.2f}" stroke="#64748b" stroke-width="0.85" stroke-dasharray="4,3"/>')
+            out.append(f'<line x1="{x0_px:.2f}" y1="{y0_px:.2f}" x2="{nx_px:.2f}" y2="{oy_px:.2f}" stroke="#64748b" stroke-width="0.9"/>')
+            mx_b2, my_b2 = 0.5 * (x0_px + nx_px), 0.5 * (y0_px + oy_px)
+            ang_b2 = math.degrees(math.atan2(oy_px - y0_px, nx_px - x0_px))
+            out.append(
+                f'<text x="{mx_b2 + 9:.2f}" y="{my_b2:.2f}" text-anchor="middle" font-size="10" fill="#111827" '
+                f'transform="rotate({ang_b2:.1f} {mx_b2 + 9:.2f} {my_b2:.2f})">b = {_fmt(b_m, 2)} m</text>'
+            )
+        if gamma0_g is not None and phi0_g is not None:
+            # Unghi gamma intre coarda Hi->Oi (pi + phi0) si normala interioara (pi/2 + a0)
+            ang_norm = math.pi / 2.0 + a0_rad
+            ang_chord_back = math.pi + engine.gon_to_rad(phi0_g)
+            out.extend(_svg_angle_arc(x0_px, y0_px, 30.0, ang_norm, ang_chord_back, f"γ = {_fmt(gamma0_g, 2)}g", label_offset_px=10.0, font_size=9.5))
 
         out.append(f'<line x1="{ox_px:.2f}" y1="{oy_px:.2f}" x2="{x0_px:.2f}" y2="{y0_px:.2f}" stroke="#111827" stroke-width="0.95"/>')
         if r0_m is not None and phi0_g is not None:
@@ -429,7 +461,7 @@ def render_trasare_svg(
             phi_rad = engine.gon_to_rad(phi0_g)
             chord_px = math.hypot(x0_px - ox_px, y0_px - oy_px)
             if chord_px > 60:
-                out.extend(_svg_angle_arc(ox_px, oy_px, min(chord_px * 0.58, 175.0), 0.0, phi_rad, f"φ₀ = {_fmt(phi0_g, 4)}g", label_offset_px=8.0, font_size=10.5))
+                out.extend(_svg_angle_arc(ox_px, oy_px, min(chord_px * 0.42, 130.0), 0.0, phi_rad, f"φ₀ = {_fmt(phi0_g, 4)}g", label_offset_px=6.0, font_size=10.0))
 
         if math.tan(a0_rad) > 1e-5:
             x_tan_int = x0_m - y0_m / math.tan(a0_rad)
@@ -557,6 +589,7 @@ def render_trasare_svg(
         out.append(f'<line x1="{ox_px:.2f}" y1="{oy_px:.2f}" x2="{ox_px:.2f}" y2="{last_dim_y + 4:.2f}" stroke="#111827" stroke-width="0.9"/>')
 
     prev_y_label_x = -1e9
+    right_y_used: list[float] = []
     for idx, (x_val, dim_lbl, y_val, y_lbl, is_bold) in enumerate(dim_entries):
         xp = tx(x_val)
         y_row = dim_top_y + idx * row_h
@@ -565,17 +598,24 @@ def render_trasare_svg(
         out.append(f'<line x1="{xp:.2f}" y1="{top_drop_y:.2f}" x2="{xp:.2f}" y2="{y_row + 3:.2f}" stroke="#475569" stroke-width="0.75"/>')
 
         if y_lbl is not None and y_val is not None:
-            if xp - prev_y_label_x >= 13.0:
+            if xp - prev_y_label_x >= 12.5:
                 ly_pos = axis_y + 26.0
                 out.append(
-                    f'<text x="{xp - 4:.2f}" y="{ly_pos:.2f}" text-anchor="middle" font-size="10" '
+                    f'<text x="{xp - 3.5:.2f}" y="{ly_pos:.2f}" text-anchor="middle" font-size="10" '
                     f'font-weight="{"700" if is_bold else "400"}" fill="#111827" '
-                    f'transform="rotate(-90 {xp - 4:.2f} {ly_pos:.2f})">{escape(y_lbl)}</text>'
+                    f'transform="rotate(-90 {xp - 3.5:.2f} {ly_pos:.2f})">{escape(y_lbl)}</text>'
                 )
                 prev_y_label_x = xp
             else:
+                ry_pos = ty(y_val) + 4.0
+                while any(abs(ry_pos - u) < 13.0 for u in right_y_used):
+                    ry_pos -= 13.0
+                right_y_used.append(ry_pos)
                 out.append(
-                    f'<text x="{xp + 12:.2f}" y="{ty(y_val) + 4:.2f}" text-anchor="start" font-size="10" '
+                    f'<line x1="{xp:.2f}" y1="{ty(y_val):.2f}" x2="{xp + 16:.2f}" y2="{ry_pos - 3:.2f}" stroke="#64748b" stroke-width="0.65"/>'
+                )
+                out.append(
+                    f'<text x="{xp + 19:.2f}" y="{ry_pos:.2f}" text-anchor="start" font-size="10" '
                     f'font-weight="700" fill="#111827">y = {escape(y_lbl)}</text>'
                 )
 

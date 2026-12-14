@@ -1,4 +1,4 @@
-"""Tabele de trasare formatate conform plansei si Seminarului S6.
+"""Tabele de trasare formatate conform plansei si  S6.
 Acest modul formateaza doar vizual datele calculate; nu modifica geometria.
 """
 from __future__ import annotations
@@ -42,7 +42,7 @@ def num(value: Any, digits: int = 4) -> str:
         if math.isinf(value):
             return "∞" if value > 0 else "−∞"
         if math.isnan(value):
-            return "—"
+            return "-"
         return f"{value:.{digits}f}"
     return escape(str(value))
 
@@ -151,7 +151,7 @@ def clothoid_html(
     *,
     capat_label: str = "Hi",
     origine_label: str = "Oi",
-    heading: str = "Curbă — Clotoidă",
+    heading: str = "Curbă - Clotoidă",
     side_items: Sequence[tuple[str, Any, int]] | None = None,
 ) -> str:
     if not points:
@@ -191,7 +191,7 @@ def clc_arc_html(
     *,
     capat_label: str = "Hi",
     origine_label: str = "Oi",
-    heading: str = "Curbă — Arc de cerc intermediar",
+    heading: str = "Curbă - Arc de cerc intermediar",
     side_items: Sequence[tuple[str, Any, int]] | None = None,
 ) -> str:
     header = (
@@ -229,7 +229,7 @@ def simple_arc_html(
     points: list[dict],
     *,
     C_total_m: float | None = None,
-    heading: str = "Curbă — Arc de cerc",
+    heading: str = "Curbă - Arc de cerc",
     side_items: Sequence[tuple[str, Any, int]] | None = None,
 ) -> str:
     header = (
@@ -281,6 +281,6 @@ def render_html(
         rows,
         capat_label=meta.get("capat_label", "Hi"),
         origine_label=meta.get("origine_label", "Oi"),
-        heading=meta.get("heading", "Curbă — Clotoidă"),
+        heading=meta.get("heading", "Curbă - Clotoidă"),
         side_items=meta.get("side_items"),
     )

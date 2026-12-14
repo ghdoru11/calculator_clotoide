@@ -343,6 +343,77 @@ def tabel_trasare(
     return puncte
 
 
+ANEXA1_DT = 0.005
+
+
+def numar_intervale_arc(R_m: float, C_m: float) -> int:
+    """Numarul de intervale pe jumatatea arcului de cerc conform Seminar S6 (2.28):
+    n = [5*C / R] + 1 = [(C/2) / (R/10)] + 1.
+    """
+    R_m = _positive("R_m", R_m)
+    C_m = _positive("C_m", C_m)
+    return max(1, int(math.floor(5.0 * C_m / R_m + 1e-12)) + 1)
+
+
+def pozitii_automate_clotoida(
+    R_m: float,
+    L_m: float,
+    mod: str = "anexa1",
+    dt: float = ANEXA1_DT,
+) -> list[float]:
+    """Determina pozitiile s [m] ale pichetilor pe clotoida (ordine crescatoare 0..L).
+
+    Porneste din capatul Hi (s=L) spre Oi (s=0) cu pas maxim rho/10:
+      - mod='anexa1' (metoda Seminar S6 / Diaconu, Dicu & Racanel):
+        s1_urm = s1 - rho1/10, apoi se alege valoarea imediat mai mare s1 din grila
+        Anexei I (t = k * 0.005, s1 = t * sqrt(2)), pana cand s1_urm <= 0.
+      - mod='analitic':
+        pas continuu s_urm = s - (R*L)/(10*s), fara aliniere la grila Anexei I.
+    """
+    R_m = _positive("R_m", R_m)
+    L_m = _positive("L_m", L_m)
+    if mod not in {"anexa1", "analitic"}:
+        raise ValueError("mod trebuie sa fie 'anexa1' sau 'analitic'.")
+    dt = _positive("dt", dt)
+
+    if mod == "analitic":
+        pozitii = [L_m]
+        while pozitii[-1] > 0.0:
+            s = pozitii[-1]
+            urmator = max(0.0, s - R_m * L_m / (10.0 * s))
+            if urmator < L_m * 1e-12:
+                urmator = 0.0
+            if urmator >= s:
+                raise ArithmeticError("Nu se poate determina urmatorul punct de trasare.")
+            pozitii.append(urmator)
+            if len(pozitii) > 2000:
+                raise ValueError("Rezulta peste 2000 de puncte de trasare. Folositi modul Manual.")
+        return list(reversed(pozitii))
+
+    A_m = modul_clotoida(R_m, L_m)
+    s1_start = L_m / A_m
+    sqrt2 = math.sqrt(2.0)
+    pozitii = [L_m]
+    s1 = s1_start
+    while True:
+        rho1 = 1.0 / s1
+        s1_raw = s1 - rho1 / 10.0
+        if s1_raw <= 1e-12:
+            pozitii.append(0.0)
+            break
+        t_raw = s1_raw / sqrt2
+        k = math.ceil((t_raw - 1e-12) / dt)
+        s1_next = k * dt * sqrt2
+        if s1_next >= s1 - 1e-12:
+            pozitii.append(0.0)
+            break
+        pozitii.append(min(L_m, A_m * s1_next))
+        s1 = s1_next
+        if len(pozitii) > 2000:
+            raise ValueError("Rezulta peste 2000 de puncte de trasare. Folositi modul Manual.")
+    return list(reversed(pozitii))
+
+
 def verifica_inchidere(R_m: float, L_m: float, toleranta_m: float = 0.001) -> dict[str, Any]:
     rez = rezultat_clotoida(R_m, L_m, toleranta_m)
     rho_cap = (rez.A_m**2) / rez.L_m
@@ -543,19 +614,24 @@ def tabel_arc_central_clc(
     delta_total_g: float,
     n: int = 8,
     sens: str = "stanga",
+    mod_arc: str = "jumatate",
+    eticheta_capat: str = "Hi",
 ) -> list[PunctArcCerc]:
     """
-    Tabelul arcului circular central pentru racordarea CLC.
+    Tabelul arcului circular intermediar pentru racordarea CLC.
 
-    Coordonatele locale x',y' sunt raportate la capatul clotoidei de intrare Si,
-    cu axa x' pe tangenta la Si. Coordonatele globale x,y sunt raportate la
-    originea clotoidei Oi.
+    mod_arc='jumatate' (conform Seminar S6):
+      Hi (sau Si) -> B; beta_max = alpha'_c / 2, phi'_max = alpha'_c / 4.
+    mod_arc='complet':
+      Hi (sau Si) -> He (sau Se); beta_max = alpha'_c, phi'_max = alpha'_c / 2.
     """
     R_m = _positive("R_m", R_m)
     L_m = _positive("L_m", L_m)
     delta_total_g = _angle_open("delta_total_g", delta_total_g)
     if n <= 0:
         raise ValueError("n trebuie sa fie un intreg > 0.")
+    if mod_arc not in {"jumatate", "complet"}:
+        raise ValueError("mod_arc trebuie sa fie 'jumatate' sau 'complet'.")
 
     cl = rezultat_clotoida(R_m, L_m)
     delta_arc_g = delta_total_g - 2.0 * cl.alfa0_g
@@ -566,10 +642,12 @@ def tabel_arc_central_clc(
     alfa0_rad = semn * gon_to_rad(cl.alfa0_g)
     x0 = cl.x0_m
     y0 = semn * cl.y0_m
+    beta_max_g = delta_arc_g / 2.0 if mod_arc == "jumatate" else delta_arc_g
+    capat_iesire = (eticheta_capat[:-1] + "e") if eticheta_capat.endswith("i") else (eticheta_capat + "e")
 
     puncte: list[PunctArcCerc] = []
     for i in range(n + 1):
-        beta_g = delta_arc_g * i / n
+        beta_g = beta_max_g * i / n
         beta_rad = gon_to_rad(beta_g)
         phi_g = beta_g / 2.0
         phi_rad = gon_to_rad(phi_g)
@@ -584,9 +662,11 @@ def tabel_arc_central_clc(
         c_m = PI * R_m * beta_g / 200.0
 
         if i == 0:
-            pichet = "Si"
+            pichet = eticheta_capat
         elif i == n:
-            pichet = "Se"
+            pichet = "B" if mod_arc == "jumatate" else capat_iesire
+        elif mod_arc == "complet" and n % 2 == 0 and i == n // 2:
+            pichet = "B"
         else:
             pichet = str(i)
 
@@ -615,14 +695,14 @@ def _rows_arc_simplu_excel(puncte: Sequence[PunctArcCerc]) -> list[list[Any]]:
 def _rows_arc_clc_excel(puncte: Sequence[PunctArcCerc]) -> list[list[Any]]:
     return [[
         p.pichet,
-        p.r_m,
         p.phi_g,
+        p.r_m,
         p.x_local_m,
         p.y_local_m,
-        p.r_global_m,
-        p.phi_global_g,
         p.x_global_m,
         p.y_global_m,
+        p.phi_global_g,
+        p.r_global_m,
         p.c_m,
     ] for p in puncte]
 
@@ -727,6 +807,9 @@ def caz2_ll_simetrica(
     L_m = 2.0 * R_m * gon_to_rad(alfa0_g)
     cl = rezultat_clotoida(R_m, L_m)
 
+    alfa0_rad = gon_to_rad(alfa0_g)
+    T_total_m = cl.k_m + (R_m + cl.p_m) * math.tan(alfa0_rad)
+    B_total_m = (R_m + cl.p_m) / math.cos(alfa0_rad) - R_m
     min_ok = None if L_min_m is None else L_m >= _positive("L_min_m", L_min_m) - 1e-9
     return {
         "caz": 2,
@@ -738,6 +821,13 @@ def caz2_ll_simetrica(
         "alfa0_g": alfa0_g,
         "L_fiecare_m": L_m,
         "A_m": cl.A_m,
+        "x0_m": cl.x0_m,
+        "y0_m": cl.y0_m,
+        "r0_m": cl.r0_m,
+        "k_m": cl.k_m,
+        "p_m": cl.p_m,
+        "T_total_m": T_total_m,
+        "B_total_m": B_total_m,
         "lungime_totala_m": 2.0 * L_m,
         "L_min_m": L_min_m,
         "verificare_L_min": min_ok,
@@ -1229,12 +1319,12 @@ try {
 
         $ws.Range('A2:A3').Merge()
         $ws.Cells.Item(2,1).Value2 = 'PICHET'
-        $ws.Cells.Item(2,2).Value2 = 'α0'
+        $ws.Cells.Item(2,2).Value2 = 'α'
         $ws.Range('C2:E2').Merge(); $ws.Cells.Item(2,3).Value2 = 'Coordonate polare'
         $ws.Range('F2:I2').Merge(); $ws.Cells.Item(2,6).Value2 = 'Coordonate carteziene'
         $ws.Range('J2:K2').Merge(); $ws.Cells.Item(2,10).Value2 = 'Lungime arc'
         $ws.Range('L2:M2').Merge(); $ws.Cells.Item(2,12).Value2 = 'Raze de curbură'
-        $ws.Cells.Item(2,14).Value2 = 'Y'
+        $ws.Cells.Item(2,14).Value2 = 'γ'
 
         $headers = @('(g,c,cc)','Φ','r1','r','x1','x','y1','y','s1','s','ρ1','ρ','(g,c,cc)')
         for ($c=2; $c -le 14; $c++) { $ws.Cells.Item(3,$c).Value2 = $headers[$c-2] }
@@ -1420,6 +1510,38 @@ def selftest() -> dict[str, Any]:
     assert len(opt)==1 and abs(opt[0].valoare_m-10)<1e-12
     tests.append({"test": "criteriu optic revizie 2026-11-16", "ok": True})
 
+    # Seminar S6 §5.2: R=100, A=72.83 => L=53.0444; grila Anexa I (dt=0.005)
+    poz_s6 = pozitii_automate_clotoida(100.0, 53.0444, mod="anexa1")
+    A_s6 = math.sqrt(100.0 * 53.0444)
+    s1_s6 = [round(s / A_s6, 4) for s in reversed(poz_s6)]
+    assert s1_s6 == [0.7283, 0.594, 0.4313, 0.2051, 0.0], f"S6 s1 mismatch: {s1_s6}"
+    tests.append({"test": "Seminar S6 pasare Anexa I (t=k*0.005)", "ok": True})
+
+    # Curba 3 (Arc simplu): R=185, alpha_c=35.1242g => n=3 pe jumatate arc (Ti -> B)
+    C3 = PI * 185.0 * 35.1242 / 200.0
+    n3 = numar_intervale_arc(185.0, C3)
+    assert n3 == 3, f"Expected n=3, got {n3}"
+    arc3 = tabel_arc_cerc_simplu(185.0, 35.1242, n3, "jumatate")
+    assert len(arc3) == 4 and arc3[-1].pichet == "B"
+    _assert_close(arc3[-1].phi_g, 35.1242 / 4.0, 1e-10, "Curba 3 phi_B")
+    tests.append({"test": "Curba 3 arc simplu jumatate + n=[5C/R]+1", "ok": True})
+
+    # Curba 1 (CLC): R=40, L=28.12, alpha_c=93.9656g => arc intermediar jumatate (Hi -> B)
+    clc1 = caz1_clc_simetrica(93.9656, 40.0, 28.12)
+    n1_arc = numar_intervale_arc(40.0, clc1["C_arc_central_m"])
+    assert n1_arc == 4, f"Expected n=4, got {n1_arc}"
+    arc1 = tabel_arc_central_clc(40.0, 28.12, 93.9656, n1_arc, mod_arc="jumatate")
+    assert len(arc1) == 5 and arc1[0].pichet == "Hi" and arc1[-1].pichet == "B"
+    _assert_close(arc1[-1].x_global_m, 40.9102, 5e-3, "Curba 1 B x_global")
+    _assert_close(arc1[-1].y_global_m, 11.226, 5e-3, "Curba 1 B y_global")
+    tests.append({"test": "Curba 1 CLC arc intermediar jumatate", "ok": True})
+
+    # Curba 2 (CLC reflex > 200g): R=25, L=24, alpha_c=205.5445g
+    anex2 = elemente_anexe(R_m=25.0, L_m=24.0, delta_g=205.5445)
+    assert anex2["racordare_CLC_simetrica"] is not None
+    assert anex2["racordare_CLC_simetrica"]["geometrie_varf_standard"] is False
+    tests.append({"test": "Curba 2 CLC reflex > 200g", "ok": True})
+
     return {"ok": True, "numar_teste": len(tests), "teste": tests}
 
 
@@ -1566,12 +1688,12 @@ function Write-ArcCLCTable($ws, [int]$startRow, [string]$title, $rows) {
     $ws.Range("A$r1:J$r1").HorizontalAlignment = -4108
 
     $ws.Range("A$r2:A$r3").Merge(); $ws.Cells.Item($r2,1).Value2 = 'Pichet'
-    $ws.Range("B$r2:C$r2").Merge(); $ws.Cells.Item($r2,2).Value2 = 'Coordonate polare față de Si'
-    $ws.Range("D$r2:E$r2").Merge(); $ws.Cells.Item($r2,4).Value2 = 'Coordonate carteziene față de Si'
-    $ws.Range("F$r2:G$r2").Merge(); $ws.Cells.Item($r2,6).Value2 = 'Coordonate polare față de Oi'
-    $ws.Range("H$r2:I$r2").Merge(); $ws.Cells.Item($r2,8).Value2 = 'Coordonate carteziene față de Oi'
-    $ws.Range("J$r2:J$r3").Merge(); $ws.Cells.Item($r2,10).Value2 = 'Lungime arc c'
-    $headers = @("r'=2Rsinφ'","φ'","x'","y'","r","φ","x","y")
+    $ws.Range("B$r2:C$r2").Merge(); $ws.Cells.Item($r2,2).Value2 = 'Coord. pol. față de Hi'
+    $ws.Range("D$r2:E$r2").Merge(); $ws.Cells.Item($r2,4).Value2 = 'Coord. cart. față de Hi'
+    $ws.Range("F$r2:G$r2").Merge(); $ws.Cells.Item($r2,6).Value2 = 'Coord. cart. față de Oi'
+    $ws.Range("H$r2:I$r2").Merge(); $ws.Cells.Item($r2,8).Value2 = 'Coord. pol. față de Oi'
+    $ws.Range("J$r2:J$r3").Merge(); $ws.Cells.Item($r2,10).Value2 = 'Lungime arc de cerc'
+    $headers = @("φ' (g c cc)","r'","x'","y'","x","y","φ","r")
     for ($c=2; $c -le 9; $c++) { $ws.Cells.Item($r3,$c).Value2 = $headers[$c-2] }
 
     $row = $startRow + 3
@@ -1710,7 +1832,7 @@ def construieste_caz_excel(
             raise ValueError("Nu ramane arc central; folositi tip=cc.")
         C_arc = PI * R_m * delta_arc_g / 200.0
         puncte_cl = tabel_trasare(R_m, L_m, n_cl)
-        puncte_arc = tabel_arc_central_clc(R_m, L_m, delta_g, n_arc, sens)
+        puncte_arc = tabel_arc_central_clc(R_m, L_m, delta_g, n_arc, sens, mod_arc=mod_arc)
         inputs += [
             ["Lcl [m]", L_m],
             ["A [m]", cl.A_m],
@@ -1946,7 +2068,7 @@ def elemente_anexe(
     if delta_g is not None:
         if R_m is None or L_m is None:
             raise ValueError("Unghiul virajului necesita si o scara reala: --R sau --L.")
-        delta_g = _angle_open("delta_g", delta_g, 200.0)
+        delta_g = _angle_open("delta_g", delta_g, 400.0)
         if delta_g <= 2.0*alfa0_g:
             result["racordare_CLC_simetrica"] = {
                 "CLC_posibila": False,

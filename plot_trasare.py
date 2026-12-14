@@ -1,4 +1,4 @@
-"""Generator SVG vectorial pentru detaliul de trasare al curbelor rutiere (conform plansei si S6)."""
+"""Generator SVG vectorial pentru detaliul de trasare al curbelor rutiere (conform plansei tehnice)."""
 from __future__ import annotations
 
 from html import escape
@@ -272,7 +272,7 @@ def render_trasare_svg(
         if title is None:
             if geom_cc is not None:
                 title = (
-                    f"Detaliu de trasare - Clotoidă–Clotoidă (CC) "
+                    f"Detaliu de trasare - Clotoidă-Clotoidă (CC) "
                     f"(R = {_fmt(R_m, 2)} m, L = {_fmt(L_m, 2)} m, U = {_fmt(geom_cc['U_g'], 4)}g)"
                 )
             else:

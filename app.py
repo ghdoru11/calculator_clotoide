@@ -1,5 +1,5 @@
-"""Interfață Streamlit pentru motorul analitic de clotoide v2.1.
-Aliniată la  S6 (Diaconu, Dicu & Răcănel) și planșele de trasare 1:200.
+"""Interfață Streamlit pentru motorul analitic de clotoide v2.2.
+Aliniată la Diaconu, Dicu & Răcănel și planșele de trasare 1:200.
 """
 from __future__ import annotations
 
@@ -115,14 +115,14 @@ def as_archive(
 
 st.set_page_config(page_title="Calculator curbe rutiere", page_icon="📐", layout="wide")
 st.title("Calculator curbe rutiere")
-st.caption("Motor analitic v2.1 · Conform  S6 (Diaconu, Dicu & Răcănel) · Unghiuri în grade centezimale (g) · Lungimi în metri")
+st.caption("Motor analitic v2.2 · Diaconu, Dicu & Răcănel · Unghiuri în grade centezimale (g) · Lungimi în metri")
 
 mode = st.radio(
     "Tipul racordării",
     [
-        "CLC (Clotoidă – Arc – Clotoidă)",
+        "CLC (Clotoidă - Arc - Clotoidă)",
         "Arc de cerc",
-        "CC (Clotoidă – Clotoidă)",
+        "CC (Clotoidă - Clotoidă)",
         "Clotoidă simplă",
     ],
     horizontal=True,
@@ -132,7 +132,7 @@ col_opt1, col_opt2, col_opt3 = st.columns([2.2, 2.0, 1.5])
 with col_opt1:
     mod_puncte = st.radio(
         "Determinarea picheților",
-        ["Automat - Anexa I ", "Automat - Analitic continuu", "Manual"],
+        ["Automat - Anexa I", "Automat - Analitic continuu", "Manual"],
         horizontal=True,
     )
 with col_opt2:
@@ -155,11 +155,11 @@ with col_opt2:
     else:
         tip_unghi = None
 with col_opt3:
-    if mode in {"CLC (Clotoidă – Arc – Clotoidă)", "Arc de cerc"}:
-        jumatate_arc = st.checkbox("Jumătate de arc (până la B, conform S6)", value=True)
+    if mode in {"CLC (Clotoidă - Arc - Clotoidă)", "Arc de cerc"}:
+        jumatate_arc = st.checkbox("Jumătate de arc (până la B)", value=True)
     else:
         jumatate_arc = True
-    if mode != "Arc de cerc" and mod_puncte.startswith("Automat - Anexa I"):
+    if mode != "Arc de cerc" and "Anexa I" in mod_puncte:
         aliniaza_hi = st.checkbox(
             "Aliniază capătul Hi la linia Anexei I",
             value=False,
@@ -174,7 +174,7 @@ with st.form("parameters"):
         default_R = 40.0 if mode.startswith("CLC") else (185.0 if mode == "Arc de cerc" else 60.0)
         R = st.number_input("Raza R (m)", min_value=0.001, value=default_R, step=1.0, format="%.4f")
 
-    if mode in {"CLC (Clotoidă – Arc – Clotoidă)", "Clotoidă simplă"}:
+    if mode in {"CLC (Clotoidă - Arc - Clotoidă)", "Clotoidă simplă"}:
         with c2:
             default_L = 28.12 if mode.startswith("CLC") else 36.0
             L = st.number_input("Lungimea clotoidei L (m)", min_value=0.001, value=default_L, step=1.0, format="%.4f")
@@ -231,7 +231,7 @@ if submit:
         tables: dict[str, list[dict]] = {}
         meta_by_table: dict[str, dict[str, Any]] = {}
 
-        cl_mod = "anexa1" if mod_puncte.startswith("Automat - Anexa I") else "analitic"
+        cl_mod = "anexa1" if "Anexa I" in mod_puncte else "analitic"
         mod_arc = "jumatate" if jumatate_arc else "complet"
 
         if mode == "Arc de cerc":
@@ -278,7 +278,7 @@ if submit:
                 "side_items": side_items,
             }
 
-        elif mode == "CLC (Clotoidă – Arc – Clotoidă)":
+        elif mode.startswith("CLC"):
             assert L is not None and unghi_val is not None
             pozitii = (
                 engine.pozitii_automate_clotoida(R, L, mod=cl_mod, aliniaza_hi=aliniaza_hi)
@@ -365,7 +365,7 @@ if submit:
                 ],
             }
 
-        elif mode == "CC (Clotoidă – Clotoidă)":
+        elif mode.startswith("CC"):
             assert unghi_val is not None
             if tip_unghi and tip_unghi.startswith("U"):
                 U_cc = float(unghi_val)
@@ -505,7 +505,7 @@ if result is not None:
             with st.expander("Racordare CLC", expanded=True):
                 dataframe(as_rows(summary["geometrie_CLC"]))
         if "geometrie_CC" in summary:
-            with st.expander("Racordare CC (Clotoidă – Clotoidă)", expanded=True):
+            with st.expander("Racordare CC (Clotoidă - Clotoidă)", expanded=True):
                 dataframe(as_rows(summary["geometrie_CC"]))
         with st.expander("Clotoida reală", expanded=True):
             dataframe(as_rows(summary["clotoida_reala"]))

@@ -1,4 +1,4 @@
-"""Tabele de trasare formatate conform plansei si  S6.
+"""Tabele de trasare formatate conform plansei tehnice.
 Acest modul formateaza doar vizual datele calculate; nu modifica geometria.
 """
 from __future__ import annotations

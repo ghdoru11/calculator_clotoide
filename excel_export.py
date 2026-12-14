@@ -1,4 +1,4 @@
-"""Export Excel (.xlsx) cross-platform folosind openpyxl, in formatul plansei/ S6."""
+"""Export Excel (.xlsx) cross-platform folosind openpyxl, in formatul plansei tehnice."""
 from __future__ import annotations
 
 import io
@@ -313,7 +313,7 @@ def _write_summary_sheet(ws, summary: dict[str, Any]) -> None:
 
     nested_keys = [
         ("geometrie_CLC", "Geometrie racordare CLC"),
-        ("geometrie_CC", "Geometrie racordare CC (Clotoidă – Clotoidă)"),
+        ("geometrie_CC", "Geometrie racordare CC (Clotoidă - Clotoidă)"),
         ("clotoida_reala", "Clotoida reală"),
         ("clotoida_baza_A_1", "Anexa I - Clotoida de bază (A = 1)"),
         ("rapoarte_anexa_II", "Anexa II - Rapoarte independente de A"),

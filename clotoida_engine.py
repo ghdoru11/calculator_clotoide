@@ -3,7 +3,7 @@
 """
 clotoida_engine_unificat_v1.4.py
 
-Versiunea 1.4 - extinde Anexa I si Anexa II; pastreaza comanda 'abac' pentru a calcula analitic elementele
+Versiunea 2.2 - extinde Anexa I si Anexa II; pastreaza comanda 'abac' pentru a calcula analitic elementele
 clotoidei de baza (Anexele 1/2), ale clotoidei reale si ale CLC simetrice.
 
 Motor unic pentru calculul analitic al clotoidei si pentru cazurile de
@@ -349,7 +349,7 @@ ANEXA1_DT = 0.005
 
 
 def numar_intervale_arc(R_m: float, C_m: float) -> int:
-    """Numarul de intervale pe jumatatea arcului de cerc conform  S6 (2.28):
+    """Numarul de intervale pe jumatatea arcului de cerc conform relatiei (2.28):
     n = [5*C / R] + 1 = [(C/2) / (R/10)] + 1.
     """
     R_m = _positive("R_m", R_m)
@@ -368,11 +368,11 @@ def pozitii_automate_clotoida(
     """Determina pozitiile s [m] ale pichetilor pe clotoida (ordine crescatoare 0..s_Hi).
 
     Porneste din capatul Hi spre Oi (s=0) cu pas maxim rho/10:
-      - mod='anexa1' (metoda  S6 / Diaconu, Dicu & Racanel):
+      - mod='anexa1' (metoda Diaconu, Dicu & Racanel):
         s1_urm = round(s1, 4) - round(rho1, 4)/10, apoi se alege valoarea imediat mai mare
         din grila Anexei I (t = k * 0.005, s1 = t * sqrt(2)), pana cand s1_urm <= 0.
         Daca aliniaza_hi=True, si capatul Hi este rotunjit superior la linia Anexei I
-        (reproduce tabelele manuale de scoala, ex. Curba 2: t=0.695 -> alpha0=30.7503g).
+        (reproduce tabelele manuale din Anexa I, ex. Curba 2: t=0.695 -> alpha0=30.7503g).
       - mod='analitic':
         pas continuu s_urm = s - (R*L)/(10*s), fara aliniere la grila Anexei I.
     """
@@ -636,7 +636,7 @@ def tabel_arc_central_clc(
     """
     Tabelul arcului circular intermediar pentru racordarea CLC.
 
-    mod_arc='jumatate' (conform  S6):
+    mod_arc='jumatate' (jumatate de arc):
       Hi (sau Si) -> B; beta_max = alpha'_c / 2, phi'_max = alpha'_c / 4.
     mod_arc='complet':
       Hi (sau Si) -> He (sau Se); beta_max = alpha'_c, phi'_max = alpha'_c / 2.
@@ -1535,12 +1535,12 @@ def selftest() -> dict[str, Any]:
     assert len(opt)==1 and abs(opt[0].valoare_m-10)<1e-12
     tests.append({"test": "criteriu optic revizie 2026-11-16", "ok": True})
 
-    #  S6 §5.2: R=100, A=72.83 => L=53.0444; grila Anexa I (dt=0.005)
+    # Verificare §5.2: R=100, A=72.83 => L=53.0444; grila Anexa I (dt=0.005)
     poz_s6 = pozitii_automate_clotoida(100.0, 53.0444, mod="anexa1")
     A_s6 = math.sqrt(100.0 * 53.0444)
     s1_s6 = [round(s / A_s6, 4) for s in reversed(poz_s6)]
     assert s1_s6 == [0.7283, 0.594, 0.4313, 0.2051, 0.0], f"S6 s1 mismatch: {s1_s6}"
-    tests.append({"test": " S6 pasare Anexa I (t=k*0.005)", "ok": True})
+    tests.append({"test": "Pasare Anexa I (t=k*0.005)", "ok": True})
 
     # Curba 3 (Arc simplu): R=185, alpha_c=35.1242g => n=3 pe jumatate arc (Ti -> B)
     C3 = PI * 185.0 * 35.1242 / 200.0

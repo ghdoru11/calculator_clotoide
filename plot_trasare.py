@@ -199,6 +199,7 @@ def render_trasare_svg(
         _, cl_rows_desc = clothoid_table_rows(
             tables["clotoida_intrare"], capat_label=capat_label, origine_label=origine_label
         )
+        cl_dims: list[tuple[float, str, float | None, str | None, bool]] = []
         for rec in reversed(cl_rows_desc):
             lbl = str(rec[0])
             x = float(rec[6])
@@ -208,10 +209,12 @@ def render_trasare_svg(
                 is_hi = lbl == capat_label
                 dim_lbl = f"x₀ = {_fmt(x, 2)}" if is_hi else _fmt(x, 2)
                 y_lbl = f"y₀ = {_fmt(y, 2)}" if is_hi else _fmt(y, 2)
-                dim_entries.append((x, dim_lbl, y, y_lbl, is_hi))
+                cl_dims.append((x, dim_lbl, y, y_lbl, is_hi))
 
         if k_m > 1e-6:
-            dim_entries.append((k_m, f"x'₀ = {_fmt(k_m, 2)}", None, None, True))
+            cl_dims.append((k_m, f"x'₀ = {_fmt(k_m, 2)}", None, None, True))
+        cl_dims.sort(key=lambda d: (d[0], 0 if d[2] is not None else 1))
+        dim_entries.extend(cl_dims)
 
         for p in arc_rows[1:]:
             lbl = str(p["pichet"])
@@ -313,7 +316,8 @@ def render_trasare_svg(
     if show_full_center and center_pt is not None:
         wy_max = max(wy_max, center_pt[1])
 
-    dim_entries.sort(key=lambda d: (d[0], 0 if d[2] is not None else 1))
+    if is_clothoid_only:
+        dim_entries.sort(key=lambda d: (d[0], 0 if d[2] is not None else 1))
 
     margin_left = 78.0
     margin_right = 140.0 if show_vertex_V else 95.0
@@ -589,6 +593,7 @@ def render_trasare_svg(
         out.append(f'<line x1="{ox_px:.2f}" y1="{oy_px:.2f}" x2="{ox_px:.2f}" y2="{last_dim_y + 4:.2f}" stroke="#111827" stroke-width="0.9"/>')
 
     prev_y_label_x = -1e9
+    crowded_y = False
     right_y_used: list[float] = []
     for idx, (x_val, dim_lbl, y_val, y_lbl, is_bold) in enumerate(dim_entries):
         xp = tx(x_val)
@@ -598,7 +603,7 @@ def render_trasare_svg(
         out.append(f'<line x1="{xp:.2f}" y1="{top_drop_y:.2f}" x2="{xp:.2f}" y2="{y_row + 3:.2f}" stroke="#475569" stroke-width="0.75"/>')
 
         if y_lbl is not None and y_val is not None:
-            if xp - prev_y_label_x >= 12.5:
+            if (not crowded_y) and (xp - prev_y_label_x >= 12.5):
                 ly_pos = axis_y + 26.0
                 out.append(
                     f'<text x="{xp - 3.5:.2f}" y="{ly_pos:.2f}" text-anchor="middle" font-size="10" '
@@ -607,6 +612,7 @@ def render_trasare_svg(
                 )
                 prev_y_label_x = xp
             else:
+                crowded_y = True
                 ry_pos = ty(y_val) + 4.0
                 while any(abs(ry_pos - u) < 13.0 for u in right_y_used):
                     ry_pos -= 13.0

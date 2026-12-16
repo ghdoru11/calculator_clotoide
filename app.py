@@ -1,4 +1,4 @@
-"""Interfață Streamlit pentru motorul analitic de clotoide v2.2.
+"""Interfață Streamlit pentru motorul analitic de clotoide v2.3.
 Aliniată la Diaconu, Dicu & Răcănel și planșele de trasare 1:200.
 """
 from __future__ import annotations
@@ -15,6 +15,7 @@ from typing import Any
 import streamlit as st
 
 import clotoida_engine as engine
+from dxf_export import build_dxf_bytes
 from excel_export import build_excel_bytes
 from plot_trasare import render_trasare_svg
 from table_views import render_html
@@ -101,9 +102,11 @@ def as_archive(
     meta_by_table: dict[str, dict[str, Any]],
     svg_markup: str,
     xlsx_bytes: bytes,
+    dxf_bytes: bytes,
 ) -> bytes:
     raw = io.BytesIO()
     with zipfile.ZipFile(raw, mode="w", compression=zipfile.ZIP_DEFLATED) as z:
+        z.writestr("detaliu_si_tabele_trasare.dxf", dxf_bytes)
         z.writestr("tabele_trasare.xlsx", xlsx_bytes)
         z.writestr("detaliu_trasare.svg", svg_markup.encode("utf-8"))
         z.writestr("raport_trasare.html", html_document(tables, mode, meta_by_table, svg_markup).encode("utf-8"))
@@ -115,7 +118,7 @@ def as_archive(
 
 st.set_page_config(page_title="Calculator curbe rutiere", page_icon="📐", layout="wide")
 st.title("Calculator curbe rutiere")
-st.caption("Motor analitic v2.2 · Diaconu, Dicu & Răcănel · Unghiuri în grade centezimale (g) · Lungimi în metri")
+st.caption("Motor analitic v2.3 · Diaconu, Dicu & Răcănel · Unghiuri în grade centezimale (g) · Lungimi în metri")
 
 mode = st.radio(
     "Tipul racordării",
@@ -167,6 +170,12 @@ with col_opt3:
         )
     else:
         aliniaza_hi = False
+    scara_dxf = st.selectbox(
+        "Scară text/tabele DXF (geometrie 1:1 în metri)",
+        options=[100, 200, 500, 1000],
+        index=1,
+        format_func=lambda s: f"1:{s}",
+    )
 
 with st.form("parameters"):
     c1, c2, c3 = st.columns(3)
@@ -437,6 +446,15 @@ if submit:
             origine_label=first_meta.get("origine_label", "Oi"),
         )
         xlsx_bytes = build_excel_bytes(mode, summary, tables, meta_by_table)
+        dxf_bytes = build_dxf_bytes(
+            mode,
+            summary,
+            tables,
+            meta_by_table,
+            scale_denom=int(scara_dxf),
+            capat_label=first_meta.get("capat_label", "Hi"),
+            origine_label=first_meta.get("origine_label", "Oi"),
+        )
 
         st.session_state["result"] = {
             "mode": mode,
@@ -445,6 +463,7 @@ if submit:
             "meta": meta_by_table,
             "svg": svg_markup,
             "xlsx": xlsx_bytes,
+            "dxf": dxf_bytes,
         }
 
     except (ValueError, ArithmeticError, OverflowError) as exc:
@@ -458,6 +477,7 @@ if result is not None:
     meta_by_table = result["meta"]
     svg_markup = result["svg"]
     xlsx_bytes = result["xlsx"]
+    dxf_bytes = result["dxf"]
 
     st.subheader("Detaliu grafic de trasare")
     render_svg_in_streamlit(svg_markup)
@@ -471,8 +491,16 @@ if result is not None:
                 unsafe_allow_html=True,
             )
 
-    d1, d2, d3 = st.columns(3)
+    d1, d2, d3, d4 = st.columns(4)
     with d1:
+        st.download_button(
+            "Descarcă CAD (.dxf) - detaliu + tabele",
+            data=dxf_bytes,
+            file_name="detaliu_si_tabele_trasare.dxf",
+            mime="application/dxf",
+            use_container_width=True,
+        )
+    with d2:
         st.download_button(
             "Descarcă Excel (.xlsx) - format planșă",
             data=xlsx_bytes,
@@ -480,18 +508,18 @@ if result is not None:
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             use_container_width=True,
         )
-    with d2:
+    with d3:
         st.download_button(
-            "Descarcă graficul de trasare (.svg)",
+            "Descarcă graficul (.svg)",
             data=svg_markup.encode("utf-8"),
             file_name="detaliu_trasare.svg",
             mime="image/svg+xml",
             use_container_width=True,
         )
-    with d3:
+    with d4:
         st.download_button(
             "Descarcă pachet complet (.zip)",
-            data=as_archive(summary, tables, saved_mode, meta_by_table, svg_markup, xlsx_bytes),
+            data=as_archive(summary, tables, saved_mode, meta_by_table, svg_markup, xlsx_bytes, dxf_bytes),
             file_name="elemente_trasare_curbe.zip",
             mime="application/zip",
             use_container_width=True,

@@ -13,11 +13,16 @@ def _fmt(val: float, digits: int = 2) -> str:
     return f"{val:.{digits}f}"
 
 
-def _sample_clothoid(R_m: float, L_m: float, steps: int = 80) -> list[tuple[float, float]]:
+def _sample_clothoid(
+    R_m: float, L_m: float, steps: int = 80, *, s_end_m: float | None = None,
+) -> list[tuple[float, float]]:
+    # L_m remains the nominal length defining A; s_end_m is the actual
+    # station of Hi when the table endpoint is aligned to Annex I.
     A = engine.modul_clotoida(R_m, L_m)
+    end = L_m if s_end_m is None else s_end_m
     pts: list[tuple[float, float]] = []
     for i in range(steps + 1):
-        s = L_m * i / steps
+        s = end * i / steps
         p = engine.punct_clotoida(s, A)
         pts.append((p.x_m, p.y_m))
     return pts
@@ -254,7 +259,25 @@ def render_trasare_svg(
             if delta_g < 185.0 and geom_cc.get("T_total_m") is not None:
                 T_total_m = float(geom_cc["T_total_m"])
 
-        clothoid_curve = _sample_clothoid(R_m, L_m, steps=90)
+        hi_row = max(tables["clotoida"], key=lambda p: float(p["s_m"]))
+        s_hi_actual = float(hi_row["s_m"])
+        # Preserve the nominal plot for an unaligned endpoint. For aligned
+        # Hi, use the same actual endpoint geometry as the DXF export.
+        if not math.isclose(s_hi_actual, L_m, rel_tol=1e-12, abs_tol=1e-10):
+            alfa0_g = float(hi_row["alfa_g"])
+            x0_m = float(hi_row["x_m"])
+            y0_m = float(hi_row["y_m"])
+            r0_m = float(hi_row["r_m"])
+            phi0_g = float(hi_row["phi_g"])
+            gamma0_g = float(hi_row["gamma_g"])
+            a0_rad = engine.gon_to_rad(alfa0_g)
+            k_m = x0_m - R_m * math.sin(a0_rad)
+            p_m = y0_m - R_m * (1.0 - math.cos(a0_rad))
+            b_m = (y0_m / math.cos(a0_rad)) if math.cos(a0_rad) > 0.1 else None
+            n_m = (x0_m + y0_m * math.tan(a0_rad)) if math.cos(a0_rad) > 0.1 else None
+            clothoid_curve = _sample_clothoid(R_m, L_m, steps=90, s_end_m=s_hi_actual)
+        else:
+            clothoid_curve = _sample_clothoid(R_m, L_m, steps=90)
         _, cl_rows_desc = clothoid_table_rows(
             tables["clotoida"], capat_label=capat_label, origine_label=origine_label
         )

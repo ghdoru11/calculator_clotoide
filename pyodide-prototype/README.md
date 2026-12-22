@@ -75,3 +75,49 @@ and Pyodide 0.27.7 (Python 3.12.7) in Node.js WebAssembly: all 90 cases matched;
 maximum absolute numeric difference 1.4210854715202004e-14.
 Source hashes agreed. Local Chromium was unavailable (missing executable;
 browser download blocked), so this is not browser qualification.
+
+## M2 — Export qualification (native and Chromium)
+
+The M2 harness executes the original `app.py` submit block with Streamlit UI
+stubbed; this is a test adapter, not production UI code. It runs 18 cases across
+the four supported calculation modes, including half/full/reflex arcs, manual,
+analytic and Annex I stationing, off-grid endpoint alignment, and a dense
+200-interval table. All four DXF text scales are exercised.
+
+- Pyodide 0.27.7 loads OpenPyXL 3.1.5 and et_xmlfile 2.0.0 from pure-Python
+  wheels served locally; no alternative spreadsheet engine is needed.
+- The verifier uses ezdxf to open/audit DXF, checks actual geometry including
+  sampled clothoid vertices, arc radii/angles/endpoints, and picket coordinates.
+- It parses SVG XML and verifies projected pickets and curve endpoints,
+  opens XLSX and compares values, merged cells, styles, and sheet properties,
+  and checks ZIP members, CSV, JSON, HTML, and embedded export payloads.
+- All 72 Blob downloads are activated by actual Chromium clicks and checked
+  byte-for-byte, with a fresh browser context per case.
+- DXF and SVG must be byte-identical across runtimes; XLSX is compared
+  semantically (ZIP metadata can differ). Sources and the case matrix must
+  have matching SHA-256 hashes.
+
+From the repository root, after installing Playwright/Chromium as above:
+
+```bash
+python -m pip install openpyxl==3.1.5 et-xmlfile==2.0.0 ezdxf==1.4.5
+python -m pip download --only-binary=:all: --no-deps -d .local-wasm/wheels openpyxl==3.1.5 et-xmlfile==2.0.0
+npm install --prefix .local-wasm --ignore-scripts --no-audit --no-fund pyodide@0.27.7
+python pyodide-prototype/test_m2_browser.py
+```
+
+Set `CHROMIUM_EXECUTABLE` only if using an alternative local Chromium binary.
+The runner fails on generation, content, geometry, runtime or download
+mismatches and retains evidence in `.m2-results/`. CI uploads this directory.
+
+### SVG regression correction
+
+A pre-existing mismatch was witnessed in simple clothoid and symmetric CC:
+Annex I alignment moves Hi off nominal L, but the SVG red polyline stopped
+at nominal L. The fix samples through the actual Hi station using the
+unchanged nominal A = sqrt(R*L), and uses actual endpoint annotations as in
+the DXF renderer. Unaligned and CLC plots are preserved. In the corrected
+sandbox run all 18 cases and 72 downloads passed, with all DXF payloads and
+calculation results unchanged from the baseline. This is scoped export and
+runtime qualification, not an exhaustive engineering validation or a
+production deployment.

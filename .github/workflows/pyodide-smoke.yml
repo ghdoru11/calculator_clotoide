@@ -8,6 +8,10 @@ on:
       - "pyodide-prototype/**"
       - "clotoida_engine.py"
       - "table_views.py"
+      - "app.py"
+      - "dxf_export.py"
+      - "excel_export.py"
+      - "plot_trasare.py"
       - ".github/workflows/pyodide-smoke.yml"
   workflow_dispatch:
 
@@ -27,12 +31,28 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Run smoke and M1 native/browser differential tests
         run: python pyodide-prototype/test_browser.py
+      - name: Install M2 export verification dependencies
+        run: |
+          python -m pip install openpyxl==3.1.5 et-xmlfile==2.0.0 ezdxf==1.4.5
+          python -m pip download --only-binary=:all: --no-deps -d .local-wasm/wheels openpyxl==3.1.5 et-xmlfile==2.0.0
+          npm install --prefix .local-wasm --ignore-scripts --no-audit --no-fund pyodide@0.27.7
+      - name: Run M2 native/browser export and download tests
+        run: python pyodide-prototype/test_m2_browser.py
       - name: Preserve M1 results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: m1-native-pyodide-results
           path: .m1-results/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Preserve M2 results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m2-native-pyodide-export-results
+          path: .m2-results/
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 30

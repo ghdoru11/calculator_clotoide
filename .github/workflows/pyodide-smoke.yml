@@ -6,6 +6,8 @@ on:
       - experiment/pyodide-smoke-test
     paths:
       - "pyodide-prototype/**"
+      - "clotoida_engine.py"
+      - "table_views.py"
       - ".github/workflows/pyodide-smoke.yml"
   workflow_dispatch:
 
@@ -23,5 +25,14 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install playwright
           python -m playwright install --with-deps chromium
-      - name: Run Pyodide browser smoke test
+      - name: Run smoke and M1 native/browser differential tests
         run: python pyodide-prototype/test_browser.py
+      - name: Preserve M1 results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-native-pyodide-results
+          path: .m1-results/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 30

@@ -5,7 +5,7 @@ const status = document.querySelector("#status");
 const output = document.querySelector("#output");
 let pyodidePromise;
 
-async function getRuntime() {
+export async function getRuntime() {
   if (!pyodidePromise) {
     pyodidePromise = loadPyodide();
   }
